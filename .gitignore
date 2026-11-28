@@ -44,3 +44,6 @@ htmlcov/
 *.log
 scratch/
 tmp/
+
+# временные файлы Word
+~$*
