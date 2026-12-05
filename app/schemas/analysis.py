@@ -52,3 +52,38 @@ class TextAnalysisResponse(BaseModel):  # ответ на анализ текс�
     text_length: int = Field(..., description="Длина текста в символах")
     chunks: int = Field(..., description="На сколько блоков был разбит текст, 1 если текст короткий")
     results: List[TypeResult]
+
+
+class LabelShare(BaseModel):  # доля текстов с этой меткой в файле
+    label: str = Field(..., examples=["positive"])
+    share: float = Field(..., description="Доля от 0 до 1", examples=[0.6])
+    count: int = Field(..., description="Сколько текстов")
+
+
+class EntityCount(BaseModel):  # сколько раз сущность встретилась в файле
+    word: str = Field(..., examples=["Анна Петрова"])
+    entity: str = Field(..., examples=["PER"])
+    count: int
+
+
+class TypeSummary(BaseModel):  # общий итог по одному типу анализа
+    type: AnalysisType
+    model: str
+    labels: Optional[List[LabelShare]] = Field(None, description="Для тональности и эмоций: доли главной метки по текстам")
+    top_entities: Optional[List[EntityCount]] = Field(None, description="Для NER: самые частые сущности, до 10")
+
+
+class FileRow(BaseModel):  # один текст из файла и его результат
+    index: int = Field(..., description="Номер текста в файле, с 1")
+    text: str
+    results: List[TypeResult]
+
+
+class FileAnalysisResponse(BaseModel):  # ответ на анализ файла
+    file_name: str
+    language: Language
+    texts_count: int = Field(..., description="Сколько текстов нашлось в файле")
+    total_length: int = Field(..., description="Сколько символов во всех текстах")
+    extracted_text: str = Field(..., description="Текст из файла для блока «Текст из файла»")
+    summary: List[TypeSummary] = Field(..., description="Общий итог по файлу")
+    rows: List[FileRow] = Field(..., description="Результат по каждому тексту")
