@@ -19,10 +19,6 @@ class Settings(BaseSettings):
         "*",
     ]
 
-    # Models inference mode
-    use_mock_inference: bool = True
-    models_cache_dir: str = "./models_cache"
-
     model_config = SettingsConfigDict(
         env_file=".env",
         env_prefix="APP_",

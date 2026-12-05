@@ -16,5 +16,4 @@ def get_health():
         "service": settings.app_name,
         "version": settings.app_version,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "mock_mode": settings.use_mock_inference,
     }
