@@ -3,12 +3,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-ML_DIR = Path(__file__).resolve().parents[2] / "ml"  # папка с кодом Никиты
-sys.path.insert(0, str(ML_DIR))  # чтобы его файлы импортировались как обычные модули
+ML_DIR = Path(__file__).resolve().parents[2] / "ml"
+sys.path.insert(0, str(ML_DIR))  # иначе не импортится
 
 from model_runner import MAX_LENGTH, MODELS, NLPPrototype, load_tokenizer  # noqa: E402
 
-MODEL_FOR = {  # какая модель на какой тип и язык, как в требованиях
+MODEL_FOR = {
     ("sentiment", "ru"): "sentiment-rubert-tiny-ru",
     ("sentiment", "en"): "sentiment-twitter-roberta-en",
     ("emotion", "ru"): "emotion-rubert-tiny2-cedr-ru",
@@ -17,13 +17,13 @@ MODEL_FOR = {  # какая модель на какой тип и язык, к�
     ("ner", "en"): "ner-wikineural-multi",
 }
 
-CHUNK_TOKENS = MAX_LENGTH - 2  # длина блока в токенах, 2 токена уходят на служебные
-OVERLAP_TOKENS = CHUNK_TOKENS // 4  # каждый блок захватывает четверть предыдущего
+CHUNK_TOKENS = MAX_LENGTH - 2  # -2 на служебные токены
+OVERLAP_TOKENS = CHUNK_TOKENS // 4  # перекрытие 1/4
 
-runner = NLPPrototype()  # один на всё приложение, модели грузятся при первом запросе
+runner = NLPPrototype()  # модели грузятся при первом запросе
 
 
-class AnalysisError(Exception):  # ошибка анализа, превращается в HTTP-ответ в эндпоинте
+class AnalysisError(Exception):
     def __init__(self, status_code: int, message: str):
         super().__init__(message)
         self.status_code = status_code
@@ -31,15 +31,14 @@ class AnalysisError(Exception):  # ошибка анализа, превраща
 
 
 @lru_cache(maxsize=None)
-def get_tokenizer(model_name: str):  # токенизатор нужен, чтобы резать текст по токенам
+def get_tokenizer(model_name: str):
     return load_tokenizer(MODELS[model_name]["hf"])
 
 
 def split_into_chunks(text: str, model_name: str) -> List[Tuple[int, str]]:
-    """Режет текст на блоки по лимиту модели с перекрытием. Возвращает (начало блока в тексте, текст блока)."""
     offsets = get_tokenizer(model_name)(text, add_special_tokens=False, return_offsets_mapping=True)["offset_mapping"]
     if len(offsets) <= CHUNK_TOKENS:
-        return [(0, text)]  # короткий текст идёт целиком
+        return [(0, text)]
     chunks = []
     step = CHUNK_TOKENS - OVERLAP_TOKENS
     for first in range(0, len(offsets), step):
@@ -51,7 +50,7 @@ def split_into_chunks(text: str, model_name: str) -> List[Tuple[int, str]]:
     return chunks
 
 
-def run_model(task: str, language: str, model_name: str, text: str) -> list:  # один прогон кода Никиты
+def run_model(task: str, language: str, model_name: str, text: str) -> list:
     answer = runner.process({"task": task, "language": language, "text": text, "model": model_name})
     if "error" in answer:
         code, message = answer["error"]["code"], answer["error"]["message"]
@@ -60,7 +59,6 @@ def run_model(task: str, language: str, model_name: str, text: str) -> list:  # 
 
 
 def average_scores(per_chunk: List[Tuple[list, int]]) -> List[dict]:
-    """Среднее вероятностей по блокам, блок весит столько, сколько в нём символов."""
     total_weight = sum(weight for _, weight in per_chunk)
     sums: Dict[str, float] = {}
     for scores, weight in per_chunk:
@@ -71,20 +69,18 @@ def average_scores(per_chunk: List[Tuple[list, int]]) -> List[dict]:
 
 
 def merge_entities(per_chunk: List[Tuple[list, int]], text: str) -> List[dict]:
-    """Сводит сущности из всех блоков: сдвигает позиции к началу текста, убирает повторы из перекрытий."""
     best: Dict[Tuple[int, int], dict] = {}
     for entities, chunk_start in per_chunk:
         for ent in entities:
             start, end = ent["start"] + chunk_start, ent["end"] + chunk_start
             moved = {**ent, "start": start, "end": end, "word": text[start:end]}
             key = (start, end)
-            if key not in best or moved["score"] > best[key]["score"]:  # из двух одинаковых берём более уверенную
+            if key not in best or moved["score"] > best[key]["score"]:  # дубль из перекрытия
                 best[key] = moved
     return sorted(best.values(), key=lambda ent: ent["start"])
 
 
 def analyze_text(text: str, language: str, types: List[str]) -> dict:
-    """Анализ одного текста по всем выбранным типам."""
     results = []
     max_chunks = 1
     for task in types:
