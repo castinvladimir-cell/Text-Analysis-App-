@@ -15,7 +15,6 @@ ALLOWED_TYPES = [t.value for t in AnalysisType]
 
 
 def parse_types(raw: List[str]) -> List[str]:
-    """Типы из формы: Swagger присылает их одной строкой через запятую, фронт может по одному."""
     result = []
     for item in raw:
         for part in item.split(","):
@@ -24,7 +23,7 @@ def parse_types(raw: List[str]) -> List[str]:
                 continue
             if part not in ALLOWED_TYPES:
                 raise HTTPException(status_code=422, detail=f"Неизвестный тип анализа '{part}'. Можно: {', '.join(ALLOWED_TYPES)}")
-            if part not in result:  # повторы убираем
+            if part not in result:
                 result.append(part)
     if not result:
         raise HTTPException(status_code=422, detail="Не выбран ни один тип анализа")
@@ -32,9 +31,9 @@ def parse_types(raw: List[str]) -> List[str]:
 
 
 @router.post(
-    "/analyze/text",  # адрес эндпоинта
+    "/analyze/text",
     response_model=TextAnalysisResponse,
-    response_model_exclude_none=True,  # пустые поля scores или entities в ответ не попадают
+    response_model_exclude_none=True,  # убирает null
     summary="Анализ текста",
     description="Принимает текст, язык и типы анализа. Длинный текст режется на блоки, результаты сводятся в один.",
 )
@@ -42,7 +41,7 @@ def analyze_text_endpoint(request: TextAnalysisRequest) -> TextAnalysisResponse:
     try:
         result = analyze_text(request.text, request.language.value, [t.value for t in request.types])
     except AnalysisError as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)  # ошибка модели уходит фронту текстом
+        raise HTTPException(status_code=e.status_code, detail=e.message)
     return TextAnalysisResponse(**result)
 
 
@@ -60,10 +59,10 @@ async def analyze_file_endpoint(
     types: List[str] = Form(..., description="Выбранные типы анализа: sentiment, ner, emotion"),
     output: str = Query("json", pattern="^(json|csv)$", description="json или csv"),
 ):
-    type_list = parse_types(types)  # понимаем и отдельные значения, и строку через запятую
+    type_list = parse_types(types)  # swagger шлет через запятую
     data = await file.read()
     try:
-        result = await run_in_threadpool(analyze_file, file.filename or "file", data, language.value, type_list)  # модели работают долго, не блокируем сервер
+        result = await run_in_threadpool(analyze_file, file.filename or "file", data, language.value, type_list)  # чтобы не вешать сервер
     except AnalysisError as e:
         raise HTTPException(status_code=e.status_code, detail=e.message)
     if output == "csv":

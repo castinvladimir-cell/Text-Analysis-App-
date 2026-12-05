@@ -6,10 +6,10 @@ router = APIRouter()
 
 
 @router.get(
-    "/analysis-types",  # адрес эндпоинта
-    response_model=AnalysisTypeListResponse,  # форма ответа
+    "/analysis-types",
+    response_model=AnalysisTypeListResponse,
     summary="Список типов анализа",
     description="Три карточки для экрана выбора: тональность, имена и названия, эмоции.",
 )
 def list_analysis_types() -> AnalysisTypeListResponse:
-    return AnalysisTypeListResponse(items=ANALYSIS_TYPES)  # отдаём все карточки
+    return AnalysisTypeListResponse(items=ANALYSIS_TYPES)
