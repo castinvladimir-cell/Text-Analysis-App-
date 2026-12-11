@@ -1,164 +1,171 @@
 import { useEffect, useRef, useState } from 'react'
+import { API, apiError, type AnalysisType, type FileResponse, type TextResponse } from './api'
+import { TextResults, FileResults } from './Results'
 
-interface Model {
-  id: string
-  title: string
-  description: string
-  image: string
-  example: {
-    text: string
-    resultLabel: string
-    result: string
-  }
-}
-
-const MODELS: Model[] = [
-  {
-    id: 'sentiment',
-    title: 'Анализ тональности',
-    description: 'Определяет эмоциональную окраску текста: положительную, отрицательную или нейтральную',
-    image: '/models/sentiment.png',
-    example: {
-      text: '«Мне нравится дистанционное обучение. Теперь проще совмещать учебу с работой»',
-      resultLabel: 'Тональность текста',
-      result: 'Положительная',
-    },
-  },
-  {
-    id: 'ner',
-    title: 'Имена и названия в тексте',
-    description: 'Находит упоминания людей, организации и географицеских объектов',
-    image: '/models/ner.png',
-    example: {
-      text: '«Анна Петрова представила результаты исследования в МГУ в Москве»',
-      resultLabel: 'Найденные имена и названия',
-      result: 'Анна Петрова, МГУ, Москва',
-    },
-  },
-  {
-    id: 'emotion',
-    title: 'Анализ эмоций',
-    description: 'Определяет выраженные в тексте эмоции, например радость, грусть, страх или гнев',
-    image: '/models/emotion.png',
-    example: {
-      text: '«Мне тревожно перед экзаменом, но я рад, что скоро всё закончится»',
-      resultLabel: 'Найденные эмоции',
-      result: 'Тревога, Радость',
-    },
-  },
-]
-
-const RESULT_CARDS = ['Основные темы', 'Тональность', 'Ключевые цитаты', 'Связи между темами', 'Частотность упоминаний']
-
-// В макете можно загрузить только такие файлы, остальные показывают ошибку
+// форматы, которые принимает бэкенд
 const SUPPORTED_FILE = /\.(docx|txt|csv|xlsx)$/i
+const LONG_TEXT = 10000 // после этого советуем загрузить файлом
 
 type Mode = 'text' | 'file'
-type UploadedFile = { name: string; failed: boolean }
+type Language = 'ru' | 'en'
+type Result = { kind: 'text'; data: TextResponse } | { kind: 'file'; data: FileResponse }
 
-// Запись истории: заголовок, время и всё, что нужно, чтобы снова открыть запрос
 interface Analysis {
   id: number
   title: string
   time: string
-  model: string
+  types: string[]
+  language: Language
   mode: Mode
   text: string
-  file: UploadedFile | null
-  progress: number
+  file: File | null
+  result: Result
 }
 
 function App() {
-  const [limitMessage, setLimitMessage] = useState('')
+  const [types, setTypes] = useState<AnalysisType[]>([])
+  const [backendDown, setBackendDown] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
-  const CHAR_LIMIT = 10000
-  const [expandedModels, setExpandedModels] = useState<string[]>([])
-  const [selectedModel, setSelectedModel] = useState<Model | null>(null)
+  const [expandedTypes, setExpandedTypes] = useState<string[]>([])
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([])
+  const [language, setLanguage] = useState<Language>('ru')
   const [mode, setMode] = useState<Mode>('text')
   const [text, setText] = useState('')
-  const [file, setFile] = useState<UploadedFile | null>(null)
-  const [progress, setProgress] = useState(0)
-  const [showResults, setShowResults] = useState(false)
-  // История живёт только пока открыто приложение
+  const [file, setFile] = useState<File | null>(null)
+  const [running, setRunning] = useState(false)
+  const [result, setResult] = useState<Result | null>(null)
   const [history, setHistory] = useState<Analysis[]>([])
   const [currentId, setCurrentId] = useState<number | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const isLoading = file !== null && !file.failed && progress < 100
-  const isLoaded = file !== null && !file.failed && progress === 100
-  const canRun = selectedModel !== null && (mode === 'text' ? text.trim() !== '' : isLoaded)
+  const fileFailed = file !== null && !SUPPORTED_FILE.test(file.name)
+  const canRun = !running && types.length > 0 && (mode === 'text' || (file !== null && !fileFailed))
 
-  // Имитация загрузки файла
+  // бэкенд стартует не сразу, ждём пока ответит
   useEffect(() => {
-    if (!isLoading) return
-    const timer = setInterval(() => setProgress((p) => Math.min(p + 4, 100)), 100)
-    return () => clearInterval(timer)
-  }, [isLoading])
+    let stopped = false
+    let attempts = 0
+    async function load() {
+      while (!stopped) {
+        try {
+          const response = await fetch(`${API}/analysis-types`)
+          if (response.ok) {
+            const body = await response.json()
+            if (!stopped) {
+              setTypes(body.items)
+              setBackendDown(false)
+            }
+            return
+          }
+        } catch {
+          // ещё не поднялся
+        }
+        attempts += 1
+        if (attempts > 90 && !stopped) setBackendDown(true)
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+      }
+    }
+    load()
+    return () => {
+      stopped = true
+    }
+  }, [])
+
+  function toggleType(id: string) {
+    setSelectedTypes((current) => (current.includes(id) ? current.filter((t) => t !== id) : [...current, id]))
+    if (errorMessage) setErrorMessage('')
+  }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const chosen = e.target.files?.[0]
     e.target.value = ''
     if (!chosen) return
-    setFile({ name: chosen.name, failed: !SUPPORTED_FILE.test(chosen.name) })
-    setProgress(0)
-    setShowResults(false)
+    setFile(chosen)
+    setResult(null)
+    setErrorMessage('')
   }
 
-  function handleRun() {
-    if (mode === 'text' && text.trim() === ''){
+  async function handleRun() {
+    if (mode === 'text' && text.trim() === '') {
       setErrorMessage('Введите текст для анализа')
       return
     }
-
-    if (!selectedModel) {
-      setErrorMessage('Выберите модель')
+    if (selectedTypes.length === 0) {
+      setErrorMessage('Выберите тип анализа')
       return
     }
     setErrorMessage('')
+    setRunning(true)
+
+    const orderedTypes = types.map((t) => t.id).filter((id) => selectedTypes.includes(id))
+    let next: Result
+    try {
+      if (mode === 'text') {
+        const response = await fetch(`${API}/analyze/text`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, language, types: orderedTypes }),
+        })
+        if (!response.ok) throw new Error(await apiError(response))
+        next = { kind: 'text', data: await response.json() }
+      } else {
+        const form = new FormData()
+        form.append('file', file!)
+        form.append('language', language)
+        form.append('types', orderedTypes.join(','))
+        const response = await fetch(`${API}/analyze/file?output=json`, { method: 'POST', body: form })
+        if (!response.ok) throw new Error(await apiError(response))
+        next = { kind: 'file', data: await response.json() }
+      }
+    } catch (e) {
+      const message = e instanceof TypeError ? 'Модуль анализа не отвечает' : (e as Error).message
+      setErrorMessage(message)
+      setRunning(false)
+      return
+    }
+
+    setRunning(false)
+    setResult(next)
 
     const id = currentId ?? Date.now()
     const entry: Analysis = {
       id,
       title: mode === 'text' ? text.trim().slice(0, 40) : (file?.name ?? ''),
       time: new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }),
-      model: selectedModel?.title ?? '',
+      types: orderedTypes,
+      language,
       mode,
       text,
       file,
-      progress,
+      result: next,
     }
-    // Повторный запуск обновляет открытую запись, новый запрос встаёт в начало истории
     setHistory((items) =>
       currentId === null ? [entry, ...items] : items.map((item) => (item.id === id ? entry : item)),
     )
     setCurrentId(id)
-    setShowResults(true)
   }
 
   function handleNewAnalysis() {
     setErrorMessage('')
-    setLimitMessage('')
     setCurrentId(null)
-    setSelectedModel(null)
-    setExpandedModels([])
+    setSelectedTypes([])
+    setExpandedTypes([])
+    setLanguage('ru')
     setMode('text')
     setText('')
     setFile(null)
-    setProgress(0)
-    setShowResults(false)
+    setResult(null)
   }
 
   function handleOpenAnalysis(item: Analysis) {
     setErrorMessage('')
-    setLimitMessage('')
     setCurrentId(item.id)
-    const foundModel = MODELS.find(m => m.title === item.model)
-    setSelectedModel(foundModel ?? null)
+    setSelectedTypes(item.types)
+    setLanguage(item.language)
     setMode(item.mode)
     setText(item.text)
     setFile(item.file)
-    setProgress(item.progress)
-    setShowResults(true)
+    setResult(item.result)
   }
 
   return (
@@ -186,31 +193,36 @@ function App() {
       <main className="content">
         <section className="model-picker">
           <h2>Выберите тип анализа</h2>
+
+          {types.length === 0 && (
+            <div className={backendDown ? 'status-text error-text' : 'status-text'}>
+              {backendDown
+                ? 'Модуль анализа долго не запускается. Приложение продолжает ждать, подробности в backend.log'
+                : 'Запускаем модуль анализа на этом компьютере…'}
+            </div>
+          )}
+
           <div className="model-grid">
-            {MODELS.map((model) => {
-              const isSelected = model.id === selectedModel?.id
-              const isExpanded = expandedModels.includes(model.id)
+            {types.map((type) => {
+              const isSelected = selectedTypes.includes(type.id)
+              const isExpanded = expandedTypes.includes(type.id)
               return (
                 <article
-                  key={model.id}
-                  className={`model-card${isSelected ? ' selected ' : ''}`}
-                  onClick={() => setSelectedModel(model)}
+                  key={type.id}
+                  className={`model-card${isSelected ? ' selected' : ''}`}
+                  onClick={() => toggleType(type.id)}
                 >
                   <div className="model-card-top">
-                    <span className="model-radio" aria-hidden="true" />
+                    <span className="model-check" aria-hidden="true" />
                   </div>
-                  <img className="model-image" src={model.image} alt={model.title} />
-                  <h3 className="model-title" >{model.title}</h3>
-                  <p className="model-description">{model.description}</p>
+                  <img className="model-image" src={type.image.replace(/^\//, '')} alt={type.title} />
+                  <h3 className="model-title">{type.title}</h3>
+                  <p className="model-description">{type.description}</p>
                   <button
                     className="model-toggle"
                     onClick={(e) => {
                       e.stopPropagation()
-                      if (isExpanded) {
-                        setExpandedModels(expandedModels.filter(id => id !== model.id))
-                      } else {
-                        setExpandedModels([...expandedModels, model.id])
-                      }
+                      setExpandedTypes(isExpanded ? expandedTypes.filter((id) => id !== type.id) : [...expandedTypes, type.id])
                     }}
                   >
                     {isExpanded ? 'Свернуть' : 'Подробнее'}
@@ -226,8 +238,8 @@ function App() {
                         fill="none"
                         stroke="currentColor"
                         strokeWidth="1.5"
-                        strokeLinecap='round'
-                        strokeLinejoin='round'
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
                         d="M2.5 4.5 6 8l3.5-3.5"
                       />
                     </svg>
@@ -240,14 +252,14 @@ function App() {
                           <span className="label-icon">Т</span>
                           Исходный текст
                         </div>
-                        <div className="example-text">{model.example.text}</div>
+                        <div className="example-text">{type.example_text}</div>
                       </div>
                       <div className="example-block">
                         <div className="example-label">
-                            <span className="label-icon">✦</span>
-                            {model.example.resultLabel}
-                          </div>
-                        <div className="example-result">{model.example.result}</div>
+                          <span className="label-icon">✦</span>
+                          {type.example_result_label}
+                        </div>
+                        <div className="example-result">{type.example_result}</div>
                       </div>
                     </div>
                   )}
@@ -257,118 +269,100 @@ function App() {
           </div>
         </section>
 
-        {showResults && (
+        {result && (
           <>
-            <h2>Статистика запроса</h2>
-            <section className="results">
-              {RESULT_CARDS.map((title) => (
-                <article key={title} className={title === 'Ключевые цитаты' ? 'tall' : ''}>
-                  <h3>{title}</h3>
-                </article>
-              ))}
-            </section>
+            <h2>Результат анализа</h2>
+            {result.kind === 'text' ? <TextResults data={result.data} /> : <FileResults data={result.data} />}
           </>
         )}
 
         <section className="composer">
           <div className="composer-top">
-            <div className="mode-switch">
-              <button className={mode === 'text' ? 'active' : ''} onClick={() => setMode('text')}>
-                Текст
-              </button>
-              <button className={mode === 'file' ? 'active' : ''} onClick={() => setMode('file')}>
-                Файл
-              </button>
+            <div className="composer-controls">
+              <div className="mode-switch">
+                <button className={mode === 'text' ? 'active' : ''} onClick={() => setMode('text')}>
+                  Текст
+                </button>
+                <button className={mode === 'file' ? 'active' : ''} onClick={() => setMode('file')}>
+                  Файл
+                </button>
+              </div>
+
+              <div className="mode-switch" aria-label="Язык текста">
+                <button className={language === 'ru' ? 'active' : ''} onClick={() => setLanguage('ru')}>
+                  Русский
+                </button>
+                <button className={language === 'en' ? 'active' : ''} onClick={() => setLanguage('en')}>
+                  English
+                </button>
+              </div>
             </div>
 
-            <button
-              className="send"
-              aria-label="Запустить анализ"
-              disabled={!canRun}
-              onClick={handleRun}
-            >
+            <button className="send" aria-label="Запустить анализ" disabled={!canRun} onClick={handleRun}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                 <path fill="currentColor" d="M3 11.5 21 3l-8.5 18-2.2-7.3L3 11.5Z" />
               </svg>
             </button>
           </div>
 
-          <input ref={fileInput} type="file" hidden onChange={handleFileChange} />
+          <input ref={fileInput} type="file" accept=".csv,.xlsx,.txt,.docx" hidden onChange={handleFileChange} />
 
           {mode === 'text' && (
             <>
-            <textarea
-              rows={2}
-              value={text}
-              onChange={(e) => {
-                const value = e.target.value
-                if (value.length > CHAR_LIMIT) {
-                  setText(value.slice(0, CHAR_LIMIT))
-                  setLimitMessage(`Достигнут лимит в ${CHAR_LIMIT} символов`)
-              } else {
-                setText(value)
-                setLimitMessage('')
-              }
-              if (errorMessage) setErrorMessage('')
-              }}
-              placeholder="Введите текст"
-              disabled={file !== null}
-            /> 
-            {errorMessage && <div className="error-text">{errorMessage}</div>}
-            {limitMessage && <div className="limit-text">{limitMessage}</div>}
+              <textarea
+                rows={2}
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value)
+                  if (errorMessage) setErrorMessage('')
+                }}
+                placeholder="Введите текст"
+                disabled={file !== null || running}
+              />
+              {text.length > LONG_TEXT && (
+                <div className="limit-text">Текст длинный, его удобнее загрузить файлом</div>
+              )}
             </>
           )}
 
           {mode === 'file' && !file && (
-            <>
-            <button
-            className="choose-file"
-            onClick={() => fileInput.current?.click()}
-            disabled={text.trim() !== ''}
-          >
+            <button className="choose-file" onClick={() => fileInput.current?.click()} disabled={text.trim() !== ''}>
               <FileIcon />
-              Выберите файл
+              Выберите файл (csv, xlsx, txt, docx)
             </button>
-            {errorMessage && <div className="error-text">{errorMessage}</div>}
-            </>
           )}
 
           {mode === 'file' && file && (
-            <>
             <div className="file-row">
               <FileIcon />
               <div className="file-info">
                 <div className="file-top">
                   <span className="file-name">{file.name}</span>
-                  {isLoading && <span>{progress}%</span>}
                 </div>
-                {isLoaded && <div className="file-status success">Загружено</div>}
-                {file.failed && (
+                {!fileFailed && <div className="file-status success">Загружено</div>}
+                {fileFailed && (
                   <div className="file-status error">
-                    Ошибка загрузки{' '}
-                    <button onClick={() => fileInput.current?.click()}>Повторить</button>
-                  </div>
-                )} 
-                {!file.failed && isLoading && (
-                  <div className="progress">
-                    <div style={{ width: `${progress}%` }} />
+                    Ошибка загрузки, формат не поддерживается{' '}
+                    <button onClick={() => fileInput.current?.click()}>Выбрать другой</button>
                   </div>
                 )}
               </div>
               <button
                 className="icon-button"
                 aria-label="Убрать файл"
+                disabled={running}
                 onClick={() => {
                   setFile(null)
-                  setShowResults(false)
+                  setResult(null)
                 }}
               >
                 ✕
               </button>
             </div>
-            {errorMessage && <div className="error-text">{errorMessage}</div>}
-            </>
           )}
+
+          {running && <div className="status-text">Идёт анализ… При первом запуске модель скачивается из интернета, это может занять несколько минут.</div>}
+          {errorMessage && <div className="error-text">{errorMessage}</div>}
         </section>
       </main>
     </div>

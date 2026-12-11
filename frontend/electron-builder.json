@@ -4,9 +4,15 @@
   "directories": {
     "output": "release"
   },
-  "files": ["dist-electron", "dist-react"],
+  "files": [
+    "dist-electron",
+    "dist-react"
+  ],
   "win": {
-    "target": ["nsis"]
+    "target": [
+      "nsis"
+    ],
+    "signAndEditExecutable": false
   },
   "nsis": {
     "oneClick": false,
@@ -18,5 +24,25 @@
   "linux": {
     "target": "AppImage",
     "category": "Science"
-  }
+  },
+  "extraResources": [
+    {
+      "from": "..",
+      "to": "backend",
+      "filter": [
+        "app/**/*.py",
+        "ml/*.py",
+        "run.py",
+        "requirements.txt"
+      ]
+    },
+    {
+      "from": "build/python",
+      "to": "python",
+      "filter": [
+        "**/*",
+        "!**/__pycache__/**"
+      ]
+    }
+  ]
 }
