@@ -5,13 +5,13 @@ from app.schemas.analysis_type import AnalysisType
 
 
 class Language(str, Enum):
-    RU = "ru"
-    EN = "en"
+    RU = "ru"  # русские модели
+    MULTI = "multi"  # мультиязычные модели
 
 
 class TextAnalysisRequest(BaseModel):
     text: str = Field(..., description="Текст для анализа, любой длины", examples=["Мне нравится дистанционное обучение"])
-    language: Language = Field(..., description="Язык текста", examples=["ru"])
+    language: Language = Field(..., description="ru для русских текстов, multi для текстов на разных языках", examples=["ru"])
     types: List[AnalysisType] = Field(..., min_length=1, description="Выбранные типы анализа, хотя бы один", examples=[["sentiment", "emotion"]])
 
     @field_validator("text")
@@ -87,3 +87,14 @@ class FileAnalysisResponse(BaseModel):
     extracted_text: str = Field(..., description="Весь текст из файла")
     summary: List[TypeSummary] = Field(..., description="Общий итог по файлу")
     rows: List[FileRow] = Field(..., description="Результат по каждому тексту")
+
+
+class JobStatus(BaseModel):  # фоновая обработка файла
+    id: str
+    file_name: str
+    status: str = Field(..., description="running, paused, done, error или cancelled")
+    done: int = Field(..., description="Сколько текстов уже обработано")
+    total: int = Field(..., description="Сколько текстов в файле")
+    eta_seconds: Optional[int] = Field(None, description="Примерно сколько секунд осталось, пока нет оценки будет null")
+    error: Optional[str] = None
+    result: Optional[FileAnalysisResponse] = Field(None, description="Появляется, когда status = done")

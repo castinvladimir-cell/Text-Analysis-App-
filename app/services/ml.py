@@ -1,4 +1,5 @@
 import sys
+import threading
 from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -10,17 +11,19 @@ from model_runner import MAX_LENGTH, MODELS, NLPPrototype, load_tokenizer  # noq
 
 MODEL_FOR = {
     ("sentiment", "ru"): "sentiment-rubert-tiny-ru",
-    ("sentiment", "en"): "sentiment-twitter-roberta-en",
+    ("sentiment", "multi"): "sentiment-xlmr-multi",
     ("emotion", "ru"): "emotion-rubert-tiny2-cedr-ru",
-    ("emotion", "en"): "emotion-distilroberta-en",
+    ("emotion", "multi"): "emotion-mdeberta-multi",
     ("ner", "ru"): "ner-wikineural-multi",
-    ("ner", "en"): "ner-wikineural-multi",
+    ("ner", "multi"): "ner-wikineural-multi",
 }
+RUNNER_LANGUAGE = {"ru": "ru", "multi": "en"}  # у Никиты только ru/en, мульти-модели принимают оба
 
 CHUNK_TOKENS = MAX_LENGTH - 2  # -2 на служебные токены
 OVERLAP_TOKENS = CHUNK_TOKENS // 4  # перекрытие 1/4
 
 runner = NLPPrototype()  # модели грузятся при первом запросе
+model_lock = threading.Lock()  # файл в фоне и текст не должны лезть в модель одновременно
 
 
 class AnalysisError(Exception):
@@ -51,7 +54,9 @@ def split_into_chunks(text: str, model_name: str) -> List[Tuple[int, str]]:
 
 
 def run_model(task: str, language: str, model_name: str, text: str) -> list:
-    answer = runner.process({"task": task, "language": language, "text": text, "model": model_name})
+    request = {"task": task, "language": RUNNER_LANGUAGE[language], "text": text, "model": model_name}
+    with model_lock:
+        answer = runner.process(request)
     if "error" in answer:
         code, message = answer["error"]["code"], answer["error"]["message"]
         raise AnalysisError(422 if code == "INVALID_INPUT" else 500, message)

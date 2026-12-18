@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "text-analysis-app"
-version = "0.1.0"
-description = "Backend service for social media text analysis using NLP models"
+version = "1.0.0"
+description = "Desktop app for text analysis with open language models"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -13,6 +13,9 @@ dependencies = [
     "uvicorn[standard]>=0.28.0",
     "pydantic>=2.6.0",
     "pydantic-settings>=2.2.0",
+    "python-multipart",
+    "openpyxl",
+    "python-docx",
 ]
 
 [project.optional-dependencies]

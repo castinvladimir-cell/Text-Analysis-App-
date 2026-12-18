@@ -1,68 +1,52 @@
 import { useEffect, useRef, useState } from 'react'
-import { API, apiError, type AnalysisType, type FileResponse, type TextResponse } from './api'
-import { TextResults, FileResults } from './Results'
+import { API, apiError, type Analysis, type AnalysisType, type JobStatus } from './api'
+import { Composer, type Language, type Mode } from './Composer'
+import { isSupportedFile, percentDone } from './format'
+import { ResultView } from './ResultView'
+import { TypePicker } from './TypePicker'
 
-// форматы, которые принимает бэкенд
-const SUPPORTED_FILE = /\.(docx|txt|csv|xlsx)$/i
-const LONG_TEXT = 10000 // после этого советуем загрузить файлом
+const POLL_MS = 700
 
-type Mode = 'text' | 'file'
-type Language = 'ru' | 'en'
-type Result = { kind: 'text'; data: TextResponse } | { kind: 'file'; data: FileResponse }
-
-interface Analysis {
-  id: number
-  title: string
-  time: string
-  types: string[]
-  language: Language
-  mode: Mode
-  text: string
-  file: File | null
-  result: Result
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function App() {
   const [types, setTypes] = useState<AnalysisType[]>([])
-  const [backendDown, setBackendDown] = useState(false)
-  const [errorMessage, setErrorMessage] = useState('')
-  const [expandedTypes, setExpandedTypes] = useState<string[]>([])
-  const [selectedTypes, setSelectedTypes] = useState<string[]>([])
-  const [language, setLanguage] = useState<Language>('ru')
+  const [backendSlow, setBackendSlow] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
   const [mode, setMode] = useState<Mode>('text')
+  const [language, setLanguage] = useState<Language>('ru')
   const [text, setText] = useState('')
   const [file, setFile] = useState<File | null>(null)
-  const [running, setRunning] = useState(false)
-  const [result, setResult] = useState<Result | null>(null)
+  const [error, setError] = useState('')
+  const [starting, setStarting] = useState(false)
   const [history, setHistory] = useState<Analysis[]>([])
-  const [currentId, setCurrentId] = useState<number | null>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
+  const [openedId, setOpenedId] = useState<number | null>(null) // null значит экран выбора
+  const nextId = useRef(1)
 
-  const fileFailed = file !== null && !SUPPORTED_FILE.test(file.name)
-  const canRun = !running && types.length > 0 && (mode === 'text' || (file !== null && !fileFailed))
+  const opened = history.find((item) => item.id === openedId)
+  const running = history.filter((item) => item.status === 'running')
+  const finished = history.filter((item) => item.status !== 'running')
+  const canRun = types.length > 0 && (mode === 'text' || (file !== null && isSupportedFile(file)))
 
-  // бэкенд стартует не сразу, ждём пока ответит
+  // модуль анализа стартует не сразу, ждём пока ответит
   useEffect(() => {
     let stopped = false
-    let attempts = 0
     async function load() {
-      while (!stopped) {
+      for (let attempt = 1; !stopped; attempt++) {
         try {
           const response = await fetch(`${API}/analysis-types`)
           if (response.ok) {
             const body = await response.json()
-            if (!stopped) {
-              setTypes(body.items)
-              setBackendDown(false)
-            }
+            if (!stopped) setTypes(body.items)
             return
           }
         } catch {
           // ещё не поднялся
         }
-        attempts += 1
-        if (attempts > 90 && !stopped) setBackendDown(true)
-        await new Promise((resolve) => setTimeout(resolve, 1000))
+        if (attempt > 90 && !stopped) setBackendSlow(true)
+        await sleep(1000)
       }
     }
     load()
@@ -71,312 +55,185 @@ function App() {
     }
   }, [])
 
-  function toggleType(id: string) {
-    setSelectedTypes((current) => (current.includes(id) ? current.filter((t) => t !== id) : [...current, id]))
-    if (errorMessage) setErrorMessage('')
+  function update(id: number, changes: Partial<Analysis>) {
+    setHistory((items) => items.map((item) => (item.id === id ? { ...item, ...changes } : item)))
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const chosen = e.target.files?.[0]
-    e.target.value = ''
-    if (!chosen) return
-    setFile(chosen)
-    setResult(null)
-    setErrorMessage('')
+  function toggleType(id: string) {
+    setSelected((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))
+    setError('')
   }
 
   async function handleRun() {
-    if (mode === 'text' && text.trim() === '') {
-      setErrorMessage('Введите текст для анализа')
-      return
-    }
-    if (selectedTypes.length === 0) {
-      setErrorMessage('Выберите тип анализа')
-      return
-    }
-    setErrorMessage('')
-    setRunning(true)
+    if (mode === 'text' && text.trim() === '') return setError('Введите текст для анализа')
+    if (selected.length === 0) return setError('Выберите тип анализа')
+    setError('')
 
-    const orderedTypes = types.map((t) => t.id).filter((id) => selectedTypes.includes(id))
-    let next: Result
+    const orderedTypes = types.map((t) => t.id).filter((id) => selected.includes(id))
+    const item: Analysis = {
+      id: nextId.current++,
+      title: mode === 'text' ? text.trim().slice(0, 40) : file!.name,
+      time: new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }),
+      mode,
+      types: orderedTypes,
+      text,
+      fileName: file?.name ?? '',
+      status: 'running',
+    }
+
+    if (mode === 'text') {
+      setHistory((items) => [item, ...items])
+      setOpenedId(item.id)
+      analyzeText(item, language)
+      return
+    }
+
+    // файл сначала отправляем, ошибки формата показываем прямо под ним
+    setStarting(true)
     try {
-      if (mode === 'text') {
-        const response = await fetch(`${API}/analyze/text`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, language, types: orderedTypes }),
-        })
-        if (!response.ok) throw new Error(await apiError(response))
-        next = { kind: 'text', data: await response.json() }
-      } else {
-        const form = new FormData()
-        form.append('file', file!)
-        form.append('language', language)
-        form.append('types', orderedTypes.join(','))
-        const response = await fetch(`${API}/analyze/file?output=json`, { method: 'POST', body: form })
-        if (!response.ok) throw new Error(await apiError(response))
-        next = { kind: 'file', data: await response.json() }
-      }
+      const form = new FormData()
+      form.append('file', file!)
+      form.append('language', language)
+      form.append('types', orderedTypes.join(','))
+      const response = await fetch(`${API}/jobs`, { method: 'POST', body: form })
+      if (!response.ok) throw new Error(await apiError(response))
+      const job: JobStatus = await response.json()
+      setHistory((items) => [{ ...item, job }, ...items])
+      setOpenedId(item.id)
+      watchJob(item.id, job)
+    } catch (e) {
+      setError(e instanceof TypeError ? 'Модуль анализа не отвечает' : (e as Error).message)
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  async function analyzeText(item: Analysis, lang: Language) {
+    try {
+      const response = await fetch(`${API}/analyze/text`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: item.text, language: lang, types: item.types }),
+      })
+      if (!response.ok) throw new Error(await apiError(response))
+      update(item.id, { status: 'done', textResult: await response.json() })
     } catch (e) {
       const message = e instanceof TypeError ? 'Модуль анализа не отвечает' : (e as Error).message
-      setErrorMessage(message)
-      setRunning(false)
-      return
+      update(item.id, { status: 'error', error: message })
     }
+  }
 
-    setRunning(false)
-    setResult(next)
-
-    const id = currentId ?? Date.now()
-    const entry: Analysis = {
-      id,
-      title: mode === 'text' ? text.trim().slice(0, 40) : (file?.name ?? ''),
-      time: new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }),
-      types: orderedTypes,
-      language,
-      mode,
-      text,
-      file,
-      result: next,
+  // файл обрабатывается в фоне, спрашиваем, как дела, пока не закончит
+  async function watchJob(id: number, job: JobStatus) {
+    try {
+      while (job.status === 'running' || job.status === 'paused') {
+        await sleep(POLL_MS)
+        const response = await fetch(`${API}/jobs/${job.id}`)
+        if (!response.ok) throw new Error(await apiError(response))
+        job = await response.json()
+        update(id, { job })
+      }
+      if (job.status === 'done') update(id, { status: 'done', fileResult: job.result })
+      else if (job.status === 'cancelled') update(id, { status: 'cancelled' })
+      else update(id, { status: 'error', error: job.error ?? 'Ошибка при обработке файла' })
+    } catch (e) {
+      const message = e instanceof TypeError ? 'Модуль анализа не отвечает' : (e as Error).message
+      update(id, { status: 'error', error: message })
     }
-    setHistory((items) =>
-      currentId === null ? [entry, ...items] : items.map((item) => (item.id === id ? entry : item)),
-    )
-    setCurrentId(id)
+  }
+
+  async function jobAction(item: Analysis, action: 'pause' | 'resume' | 'cancel') {
+    if (!item.job) return
+    try {
+      const response = await fetch(`${API}/jobs/${item.job.id}/${action}`, { method: 'POST' })
+      if (response.ok) update(item.id, { job: await response.json() })
+    } catch {
+      // обновится при следующем опросе
+    }
   }
 
   function handleNewAnalysis() {
-    setErrorMessage('')
-    setCurrentId(null)
-    setSelectedTypes([])
-    setExpandedTypes([])
-    setLanguage('ru')
+    setOpenedId(null)
+    setSelected([])
     setMode('text')
     setText('')
     setFile(null)
-    setResult(null)
-  }
-
-  function handleOpenAnalysis(item: Analysis) {
-    setErrorMessage('')
-    setCurrentId(item.id)
-    setSelectedTypes(item.types)
-    setLanguage(item.language)
-    setMode(item.mode)
-    setText(item.text)
-    setFile(item.file)
-    setResult(item.result)
+    setError('')
   }
 
   return (
     <div className="layout">
       <aside className="sidebar">
         <div className="brand">Я&amp;AI</div>
-
         <button className="new-analysis" onClick={handleNewAnalysis}>
           <span>+</span> Новый анализ
         </button>
 
-        {history.length > 0 && <div className="history-title">История</div>}
-        {history.map((item) => (
-          <button
-            key={item.id}
-            className={`history-item${item.id === currentId ? ' active' : ''}`}
-            onClick={() => handleOpenAnalysis(item)}
-          >
-            <span className="history-name">{item.title}</span>
-            <span className="history-time">{item.time}</span>
-          </button>
+        {running.length > 0 && <div className="history-title">В процессе</div>}
+        {running.map((item) => (
+          <HistoryItem key={item.id} item={item} active={item.id === openedId} onOpen={() => setOpenedId(item.id)} />
+        ))}
+
+        {finished.length > 0 && <div className="history-title">Сегодня</div>}
+        {finished.map((item) => (
+          <HistoryItem key={item.id} item={item} active={item.id === openedId} onOpen={() => setOpenedId(item.id)} />
         ))}
       </aside>
 
-      <main className="content">
-        <section className="model-picker">
-          <h2>Выберите тип анализа</h2>
-
-          {types.length === 0 && (
-            <div className={backendDown ? 'status-text error-text' : 'status-text'}>
-              {backendDown
-                ? 'Модуль анализа долго не запускается. Приложение продолжает ждать, подробности в backend.log'
-                : 'Запускаем модуль анализа на этом компьютере…'}
-            </div>
-          )}
-
-          <div className="model-grid">
-            {types.map((type) => {
-              const isSelected = selectedTypes.includes(type.id)
-              const isExpanded = expandedTypes.includes(type.id)
-              return (
-                <article
-                  key={type.id}
-                  className={`model-card${isSelected ? ' selected' : ''}`}
-                  onClick={() => toggleType(type.id)}
-                >
-                  <div className="model-card-top">
-                    <span className="model-check" aria-hidden="true" />
-                  </div>
-                  <img className="model-image" src={type.image.replace(/^\//, '')} alt={type.title} />
-                  <h3 className="model-title">{type.title}</h3>
-                  <p className="model-description">{type.description}</p>
-                  <button
-                    className="model-toggle"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setExpandedTypes(isExpanded ? expandedTypes.filter((id) => id !== type.id) : [...expandedTypes, type.id])
-                    }}
-                  >
-                    {isExpanded ? 'Свернуть' : 'Подробнее'}
-                    <svg
-                      className="toggle-arrow"
-                      viewBox="0 0 12 12"
-                      width="12"
-                      height="12"
-                      aria-hidden="true"
-                      style={{ transform: isExpanded ? 'rotate(180deg)' : 'none' }}
-                    >
-                      <path
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M2.5 4.5 6 8l3.5-3.5"
-                      />
-                    </svg>
-                  </button>
-                  {isExpanded && (
-                    <div className="model-example">
-                      <h4 className="example-title">Пример анализа</h4>
-                      <div className="example-block">
-                        <div className="example-label">
-                          <span className="label-icon">Т</span>
-                          Исходный текст
-                        </div>
-                        <div className="example-text">{type.example_text}</div>
-                      </div>
-                      <div className="example-block">
-                        <div className="example-label">
-                          <span className="label-icon">✦</span>
-                          {type.example_result_label}
-                        </div>
-                        <div className="example-result">{type.example_result}</div>
-                      </div>
-                    </div>
-                  )}
-                </article>
-              )
-            })}
-          </div>
-        </section>
-
-        {result && (
-          <>
+      <main className={opened ? 'content' : 'content with-composer'}>
+        {opened ? (
+          <div className="content-scroll">
             <h2>Результат анализа</h2>
-            {result.kind === 'text' ? <TextResults data={result.data} /> : <FileResults data={result.data} />}
+            <ResultView key={opened.id} item={opened} onJobAction={(action) => jobAction(opened, action)} />
+          </div>
+        ) : (
+          <>
+            <div className="content-scroll">
+              <h2>Выберите тип(ы) анализа</h2>
+              {types.length === 0 && (
+                <p className={backendSlow ? 'notice bad' : 'notice'}>
+                  {backendSlow
+                    ? 'Модуль анализа долго не запускается. Приложение продолжает ждать, подробности в backend.log'
+                    : 'Запускаем модуль анализа на этом компьютере…'}
+                </p>
+              )}
+              <TypePicker types={types} selected={selected} onToggle={toggleType} />
+            </div>
+            <Composer
+              mode={mode}
+              language={language}
+              text={text}
+              file={file}
+              canRun={canRun}
+              busy={starting}
+              error={error}
+              onModeChange={setMode}
+              onLanguageChange={setLanguage}
+              onTextChange={(value) => {
+                setText(value)
+                setError('')
+              }}
+              onFileChange={(value) => {
+                setFile(value)
+                setError('')
+              }}
+              onRun={handleRun}
+            />
           </>
         )}
-
-        <section className="composer">
-          <div className="composer-top">
-            <div className="composer-controls">
-              <div className="mode-switch">
-                <button className={mode === 'text' ? 'active' : ''} onClick={() => setMode('text')}>
-                  Текст
-                </button>
-                <button className={mode === 'file' ? 'active' : ''} onClick={() => setMode('file')}>
-                  Файл
-                </button>
-              </div>
-
-              <div className="mode-switch" aria-label="Язык текста">
-                <button className={language === 'ru' ? 'active' : ''} onClick={() => setLanguage('ru')}>
-                  Русский
-                </button>
-                <button className={language === 'en' ? 'active' : ''} onClick={() => setLanguage('en')}>
-                  English
-                </button>
-              </div>
-            </div>
-
-            <button className="send" aria-label="Запустить анализ" disabled={!canRun} onClick={handleRun}>
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path fill="currentColor" d="M3 11.5 21 3l-8.5 18-2.2-7.3L3 11.5Z" />
-              </svg>
-            </button>
-          </div>
-
-          <input ref={fileInput} type="file" accept=".csv,.xlsx,.txt,.docx" hidden onChange={handleFileChange} />
-
-          {mode === 'text' && (
-            <>
-              <textarea
-                rows={2}
-                value={text}
-                onChange={(e) => {
-                  setText(e.target.value)
-                  if (errorMessage) setErrorMessage('')
-                }}
-                placeholder="Введите текст"
-                disabled={file !== null || running}
-              />
-              {text.length > LONG_TEXT && (
-                <div className="limit-text">Текст длинный, его удобнее загрузить файлом</div>
-              )}
-            </>
-          )}
-
-          {mode === 'file' && !file && (
-            <button className="choose-file" onClick={() => fileInput.current?.click()} disabled={text.trim() !== ''}>
-              <FileIcon />
-              Выберите файл (csv, xlsx, txt, docx)
-            </button>
-          )}
-
-          {mode === 'file' && file && (
-            <div className="file-row">
-              <FileIcon />
-              <div className="file-info">
-                <div className="file-top">
-                  <span className="file-name">{file.name}</span>
-                </div>
-                {!fileFailed && <div className="file-status success">Загружено</div>}
-                {fileFailed && (
-                  <div className="file-status error">
-                    Ошибка загрузки, формат не поддерживается{' '}
-                    <button onClick={() => fileInput.current?.click()}>Выбрать другой</button>
-                  </div>
-                )}
-              </div>
-              <button
-                className="icon-button"
-                aria-label="Убрать файл"
-                disabled={running}
-                onClick={() => {
-                  setFile(null)
-                  setResult(null)
-                }}
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          {running && <div className="status-text">Идёт анализ… При первом запуске модель скачивается из интернета, это может занять несколько минут.</div>}
-          {errorMessage && <div className="error-text">{errorMessage}</div>}
-        </section>
       </main>
     </div>
   )
 }
 
-function FileIcon() {
+function HistoryItem({ item, active, onOpen }: { item: Analysis; active: boolean; onOpen: () => void }) {
+  let note = item.time
+  if (item.status === 'running' && item.job) note = `${percentDone(item.job)}%`
   return (
-    <svg className="file-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 2v5h5l-5-5ZM8 13v2h8v-2H8Zm0 4v2h8v-2H8Z"
-      />
-    </svg>
+    <button className={`history-item${active ? ' active' : ''}`} onClick={onOpen}>
+      <span className="history-name">{item.title}</span>
+      <span className="history-note">{note}</span>
+    </button>
   )
 }
 

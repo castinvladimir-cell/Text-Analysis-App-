@@ -16,7 +16,8 @@
   },
   "nsis": {
     "oneClick": false,
-    "allowToChangeInstallationDirectory": true
+    "allowToChangeInstallationDirectory": true,
+    "include": "installer.nsh"
   },
   "mac": {
     "target": "dmg"
@@ -33,7 +34,8 @@
         "app/**/*.py",
         "ml/*.py",
         "run.py",
-        "requirements.txt"
+        "requirements.txt",
+        "download_models.py"
       ]
     },
     {

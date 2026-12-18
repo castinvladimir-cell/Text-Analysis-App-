@@ -73,6 +73,10 @@ def analyze_file(file_name: str, data: bytes, language: str, types: List[str]) -
     for i, text in enumerate(texts, start=1):
         result = analyze_text(text, language, types)
         rows.append({"index": i, "text": text, "results": result["results"]})
+    return build_result(file_name, language, texts, rows, types)
+
+
+def build_result(file_name: str, language: str, texts: List[str], rows: List[dict], types: List[str]) -> dict:
     return {
         "file_name": file_name,
         "language": language,

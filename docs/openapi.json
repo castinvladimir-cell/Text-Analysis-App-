@@ -1,0 +1,1056 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Text Analysis Backend API",
+    "description": "Бэкенд настольного приложения для анализа текстов открытыми языковыми моделями. Определяет тональность, эмоции, имена и названия в одном тексте или в целом файле. Работает на компьютере пользователя, модели запускаются локально.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Health check",
+        "description": "Endpoint to verify backend process health, version, and status.",
+        "operationId": "get_health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analysis-types": {
+      "get": {
+        "tags": [
+          "Типы анализа"
+        ],
+        "summary": "Список типов анализа",
+        "description": "Три карточки для экрана выбора: тональность, имена и названия, эмоции.",
+        "operationId": "list_analysis_types_api_v1_analysis_types_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisTypeListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analyze/text": {
+      "post": {
+        "tags": [
+          "Анализ"
+        ],
+        "summary": "Анализ текста",
+        "description": "Принимает текст, язык и типы анализа. Длинный текст режется на блоки, результаты сводятся в один.",
+        "operationId": "analyze_text_endpoint_api_v1_analyze_text_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextAnalysisRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextAnalysisResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analyze/file": {
+      "post": {
+        "tags": [
+          "Анализ"
+        ],
+        "summary": "Анализ файла",
+        "description": "Принимает csv, xlsx, txt или docx. Таблицы делятся на строки, документы на абзацы. С output=csv вместо JSON отдаёт таблицу для скачивания.",
+        "operationId": "analyze_file_endpoint_api_v1_analyze_file_post",
+        "parameters": [
+          {
+            "name": "output",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(json|csv)$",
+              "description": "json или csv",
+              "default": "json",
+              "title": "Output"
+            },
+            "description": "json или csv"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_analyze_file_endpoint_api_v1_analyze_file_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileAnalysisResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs": {
+      "post": {
+        "tags": [
+          "Обработка файла в фоне"
+        ],
+        "summary": "Запустить обработку файла в фоне",
+        "description": "Принимает то же, что /analyze/file, но сразу отвечает id. Дальше прогресс, оставшееся время и результат смотрим через GET /jobs/{id}.",
+        "operationId": "create_job_api_v1_jobs_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_job_api_v1_jobs_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "Обработка файла в фоне"
+        ],
+        "summary": "Состояние обработки",
+        "operationId": "job_status_api_v1_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/pause": {
+      "post": {
+        "tags": [
+          "Обработка файла в фоне"
+        ],
+        "summary": "Пауза",
+        "operationId": "pause_job_api_v1_jobs__job_id__pause_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/resume": {
+      "post": {
+        "tags": [
+          "Обработка файла в фоне"
+        ],
+        "summary": "Продолжить",
+        "operationId": "resume_job_api_v1_jobs__job_id__resume_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "Обработка файла в фоне"
+        ],
+        "summary": "Отменить",
+        "operationId": "cancel_job_api_v1_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnalysisType": {
+        "type": "string",
+        "enum": [
+          "sentiment",
+          "ner",
+          "emotion"
+        ],
+        "title": "AnalysisType"
+      },
+      "AnalysisTypeInfo": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AnalysisType",
+            "description": "Тип анализа",
+            "examples": [
+              "sentiment"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Название карточки",
+            "examples": [
+              "Тональность"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "Короткое описание под названием"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "description": "Путь к картинке карточки во фронте",
+            "examples": [
+              "/models/sentiment.png"
+            ]
+          },
+          "example_text": {
+            "type": "string",
+            "title": "Example Text",
+            "description": "Текст примера"
+          },
+          "example_result_label": {
+            "type": "string",
+            "title": "Example Result Label",
+            "description": "Подпись к результату примера",
+            "examples": [
+              "Тональность текста"
+            ]
+          },
+          "example_result": {
+            "type": "string",
+            "title": "Example Result",
+            "description": "Результат примера одной строкой",
+            "examples": [
+              "Положительная"
+            ]
+          },
+          "example_scores": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Example Scores",
+            "description": "Пример в том же виде, что scores в ответе анализа"
+          },
+          "example_entities": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Example Entities",
+            "description": "Пример в том же виде, что entities в ответе анализа"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "image",
+          "example_text",
+          "example_result_label",
+          "example_result"
+        ],
+        "title": "AnalysisTypeInfo"
+      },
+      "AnalysisTypeListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisTypeInfo"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Список типов анализа"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AnalysisTypeListResponse"
+      },
+      "Body_analyze_file_endpoint_api_v1_analyze_file_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Файл csv, xlsx, txt или docx"
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "description": "Язык текстов"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Types",
+            "description": "Выбранные типы анализа: sentiment, ner, emotion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "language",
+          "types"
+        ],
+        "title": "Body_analyze_file_endpoint_api_v1_analyze_file_post"
+      },
+      "Body_create_job_api_v1_jobs_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Файл csv, xlsx, txt или docx"
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "description": "ru или multi"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Types",
+            "description": "Выбранные типы анализа: sentiment, ner, emotion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "language",
+          "types"
+        ],
+        "title": "Body_create_job_api_v1_jobs_post"
+      },
+      "Entity": {
+        "properties": {
+          "entity": {
+            "type": "string",
+            "title": "Entity",
+            "description": "Тип сущности: PER человек, LOC место, ORG организация, MISC прочее",
+            "examples": [
+              "PER"
+            ]
+          },
+          "word": {
+            "type": "string",
+            "title": "Word",
+            "description": "Как сущность написана в тексте",
+            "examples": [
+              "Анна Петрова"
+            ]
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start",
+            "description": "Позиция начала в тексте"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End",
+            "description": "Позиция конца в тексте"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "Уверенность модели от 0 до 1"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity",
+          "word",
+          "start",
+          "end",
+          "score"
+        ],
+        "title": "Entity"
+      },
+      "EntityCount": {
+        "properties": {
+          "word": {
+            "type": "string",
+            "title": "Word",
+            "examples": [
+              "Анна Петрова"
+            ]
+          },
+          "entity": {
+            "type": "string",
+            "title": "Entity",
+            "examples": [
+              "PER"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "word",
+          "entity",
+          "count"
+        ],
+        "title": "EntityCount"
+      },
+      "FileAnalysisResponse": {
+        "properties": {
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language"
+          },
+          "texts_count": {
+            "type": "integer",
+            "title": "Texts Count",
+            "description": "Сколько текстов нашлось в файле"
+          },
+          "total_length": {
+            "type": "integer",
+            "title": "Total Length",
+            "description": "Сколько символов во всех текстах"
+          },
+          "extracted_text": {
+            "type": "string",
+            "title": "Extracted Text",
+            "description": "Весь текст из файла"
+          },
+          "summary": {
+            "items": {
+              "$ref": "#/components/schemas/TypeSummary"
+            },
+            "type": "array",
+            "title": "Summary",
+            "description": "Общий итог по файлу"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/FileRow"
+            },
+            "type": "array",
+            "title": "Rows",
+            "description": "Результат по каждому тексту"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_name",
+          "language",
+          "texts_count",
+          "total_length",
+          "extracted_text",
+          "summary",
+          "rows"
+        ],
+        "title": "FileAnalysisResponse"
+      },
+      "FileRow": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index",
+            "description": "Номер текста в файле, с 1"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/TypeResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "text",
+          "results"
+        ],
+        "title": "FileRow"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "JobStatus": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "running, paused, done, error или cancelled"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done",
+            "description": "Сколько текстов уже обработано"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Сколько текстов в файле"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds",
+            "description": "Примерно сколько секунд осталось, пока нет оценки будет null"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileAnalysisResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Появляется, когда status = done"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "file_name",
+          "status",
+          "done",
+          "total"
+        ],
+        "title": "JobStatus"
+      },
+      "LabelScore": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "examples": [
+              "positive"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "Вероятность от 0 до 1",
+            "examples": [
+              0.93
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "score"
+        ],
+        "title": "LabelScore"
+      },
+      "LabelShare": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "examples": [
+              "positive"
+            ]
+          },
+          "share": {
+            "type": "number",
+            "title": "Share",
+            "description": "Доля от 0 до 1",
+            "examples": [
+              0.6
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Сколько текстов"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "share",
+          "count"
+        ],
+        "title": "LabelShare"
+      },
+      "Language": {
+        "type": "string",
+        "enum": [
+          "ru",
+          "multi"
+        ],
+        "title": "Language"
+      },
+      "TextAnalysisRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "Текст для анализа, любой длины",
+            "examples": [
+              "Мне нравится дистанционное обучение"
+            ]
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "description": "ru для русских текстов, multi для текстов на разных языках",
+            "examples": [
+              "ru"
+            ]
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisType"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Types",
+            "description": "Выбранные типы анализа, хотя бы один",
+            "examples": [
+              [
+                "sentiment",
+                "emotion"
+              ]
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "language",
+          "types"
+        ],
+        "title": "TextAnalysisRequest"
+      },
+      "TextAnalysisResponse": {
+        "properties": {
+          "language": {
+            "$ref": "#/components/schemas/Language"
+          },
+          "text_length": {
+            "type": "integer",
+            "title": "Text Length",
+            "description": "Длина текста в символах"
+          },
+          "chunks": {
+            "type": "integer",
+            "title": "Chunks",
+            "description": "На сколько блоков был разбит текст, 1 если текст короткий"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/TypeResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "language",
+          "text_length",
+          "chunks",
+          "results"
+        ],
+        "title": "TextAnalysisResponse"
+      },
+      "TypeResult": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/AnalysisType"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Модель, которая посчитала результат",
+            "examples": [
+              "sentiment-rubert-tiny-ru"
+            ]
+          },
+          "scores": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LabelScore"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scores",
+            "description": "Для тональности и эмоций, по убыванию вероятности"
+          },
+          "entities": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Entity"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entities",
+            "description": "Для имён и названий"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "model"
+        ],
+        "title": "TypeResult"
+      },
+      "TypeSummary": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/AnalysisType"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LabelShare"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels",
+            "description": "Для тональности и эмоций: доли главной метки по текстам"
+          },
+          "top_entities": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EntityCount"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Entities",
+            "description": "Для NER: самые частые сущности, до 10"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "model"
+        ],
+        "title": "TypeSummary"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

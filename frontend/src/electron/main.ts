@@ -51,17 +51,28 @@ function cleanEnv() {
   return env;
 }
 
+// модели скачивает установщик в resources/models (installer.nsh, download_models.py)
+function modelsEnv(): Record<string, string> {
+  if (!app.isPackaged) return {};
+  const dir = path.join(process.resourcesPath, "models");
+  const env: Record<string, string> = { HF_HOME: dir };
+  if (fs.existsSync(path.join(dir, "ready"))) {
+    env.HF_HUB_OFFLINE = "1"; // всё скачано, в интернет не ходим
+  }
+  return env;
+}
+
 async function startBackend() {
   if (await backendIsUp()) return; // уже запущен руками
 
   const dir = backendDir();
   const python = findPython();
   const log = fs.createWriteStream(path.join(app.getPath("userData"), "backend.log"), { flags: "w" });
-  log.write(`python: ${python}\nbackend: ${dir}\n\n`);
+  log.write(`python: ${python}\nbackend: ${dir}\nmodels: ${modelsEnv().HF_HOME ?? "кэш пользователя"}\n\n`);
 
   backend = spawn(python, ["run.py"], {
     cwd: dir,
-    env: { ...cleanEnv(), PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8", PYTHONNOUSERSITE: "1" },
+    env: { ...cleanEnv(), ...modelsEnv(), PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8", PYTHONNOUSERSITE: "1" },
     windowsHide: true,
   });
   backend.stdout?.pipe(log);
