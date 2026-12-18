@@ -30,7 +30,7 @@ export function TypePicker({ types, selected, onToggle }: Props) {
             <button
               className="type-more"
               onClick={(e) => {
-                e.stopPropagation() // чтобы не переключался выбор карточки
+                e.stopPropagation()
                 toggleExpanded(type.id)
               }}
             >

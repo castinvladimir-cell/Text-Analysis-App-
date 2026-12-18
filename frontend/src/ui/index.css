@@ -149,7 +149,6 @@ h3 {
   overflow-y: auto;
 }
 
-/* как в макете: поле ввода лежит поверх карточек, а они уходят под него в затемнение */
 .content.with-composer .content-scroll {
   padding-bottom: 170px;
 }
@@ -224,7 +223,7 @@ h3 {
 .type-image {
   align-self: center;
   width: 100%;
-  height: clamp(215px, 25vw, 320px); /* картинки вытянуты вверх, поэтому задаём высоту */
+  height: clamp(215px, 25vw, 320px);
   object-fit: contain;
   margin: 8px 0 20px;
 }
@@ -250,7 +249,6 @@ h3 {
   color: var(--text);
 }
 
-/* раскрытые карточки одной высоты, примеры прижаты к низу, чтобы блоки стояли ровно */
 .type-card.expanded {
   align-self: stretch;
 }
@@ -285,7 +283,7 @@ h3 {
 }
 
 .example-box p {
-  min-height: 2.9em; /* две строки */
+  min-height: 2.9em;
   margin: 0;
   font-size: 13px;
   line-height: 1.45;

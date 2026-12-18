@@ -5,8 +5,8 @@ from app.schemas.analysis_type import AnalysisType
 
 
 class Language(str, Enum):
-    RU = "ru"  # русские модели
-    MULTI = "multi"  # мультиязычные модели
+    RU = "ru"
+    MULTI = "multi"
 
 
 class TextAnalysisRequest(BaseModel):
@@ -23,7 +23,7 @@ class TextAnalysisRequest(BaseModel):
 
     @field_validator("types")
     @classmethod
-    def types_unique(cls, value: List[AnalysisType]) -> List[AnalysisType]:  # без дублей
+    def types_unique(cls, value: List[AnalysisType]) -> List[AnalysisType]:
         return list(dict.fromkeys(value))
 
 
@@ -32,7 +32,7 @@ class LabelScore(BaseModel):
     score: float = Field(..., description="Вероятность от 0 до 1", examples=[0.93])
 
 
-class Entity(BaseModel):  # для ner
+class Entity(BaseModel):
     entity: str = Field(..., description="Тип сущности: PER человек, LOC место, ORG организация, MISC прочее", examples=["PER"])
     word: str = Field(..., description="Как сущность написана в тексте", examples=["Анна Петрова"])
     start: int = Field(..., description="Позиция начала в тексте")
@@ -66,7 +66,7 @@ class EntityCount(BaseModel):
     count: int
 
 
-class TypeSummary(BaseModel):  # итог по файлу
+class TypeSummary(BaseModel):
     type: AnalysisType
     model: str
     labels: Optional[List[LabelShare]] = Field(None, description="Для тональности и эмоций: доли главной метки по текстам")
@@ -89,7 +89,7 @@ class FileAnalysisResponse(BaseModel):
     rows: List[FileRow] = Field(..., description="Результат по каждому тексту")
 
 
-class JobStatus(BaseModel):  # фоновая обработка файла
+class JobStatus(BaseModel):
     id: str
     file_name: str
     status: str = Field(..., description="running, paused, done, error или cancelled")

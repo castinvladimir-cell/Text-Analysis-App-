@@ -9,7 +9,7 @@ class AnalysisType(str, Enum):
     EMOTION = "emotion"
 
 
-class AnalysisTypeInfo(BaseModel):  # карточка
+class AnalysisTypeInfo(BaseModel):
     id: AnalysisType = Field(..., description="Тип анализа", examples=["sentiment"])
     title: str = Field(..., description="Название карточки", examples=["Тональность"])
     description: str = Field(..., description="Короткое описание под названием")

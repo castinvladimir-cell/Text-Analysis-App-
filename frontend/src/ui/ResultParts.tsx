@@ -7,14 +7,13 @@ function percent(value: number) {
   return `${Math.round(value * 100)}%`
 }
 
-// полоска из трёх цветов и смайлики с процентами
 export function SentimentView({ scores, showBar = true }: { scores: LabelScore[]; showBar?: boolean }) {
   const byMood = MOODS.map((mood) => ({
     mood,
     score: scores.find((s) => s.label.toLowerCase() === mood)?.score ?? 0,
   }))
   const total = byMood.reduce((sum, item) => sum + item.score, 0)
-  if (total === 0) return <EmotionView scores={scores} type="sentiment" /> // метки не узнали, показываем списком
+  if (total === 0) return <EmotionView scores={scores} type="sentiment" />
 
   return (
     <div className="sentiment">
@@ -65,7 +64,6 @@ const ENTITY_ICONS: Record<string, React.ReactNode> = {
   MISC: <TagIcon size={16} />,
 }
 
-// сущности одного вида в одну плашку через запятую
 export function EntityView({ entities }: { entities: Pick<Entity, 'entity' | 'word'>[] }) {
   if (entities.length === 0) return <p className="empty">Имена и названия не найдены</p>
 
@@ -93,7 +91,7 @@ interface BodyProps {
   type: string
   scores?: LabelScore[]
   entities?: Pick<Entity, 'entity' | 'word'>[]
-  compact?: boolean // пример на карточке, там у тональности нет полоски
+  compact?: boolean
 }
 
 export function TypeBody({ type, scores, entities, compact }: BodyProps) {

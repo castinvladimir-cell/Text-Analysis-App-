@@ -32,7 +32,6 @@ export function ResultView({ item, onJobAction }: Props) {
     if (file) downloadFileResult(file)
   }
 
-  // результат по типу: у текста сам ответ, у файла общий итог
   function bodyFor(type: string) {
     const fromText = text?.results.find((r) => r.type === type)
     if (fromText) return { model: fromText.model, scores: fromText.scores, entities: fromText.entities }
@@ -137,7 +136,6 @@ export function ResultView({ item, onJobAction }: Props) {
   )
 }
 
-// у файла длина известна только после обработки
 function fileStatus(item: Analysis) {
   if (item.status === 'cancelled') return 'Обработка отменена'
   if (item.status === 'error') return 'Файл не обработан'

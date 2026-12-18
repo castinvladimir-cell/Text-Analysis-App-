@@ -1,4 +1,3 @@
-// записывает путь к python из .venv, чтобы exe мог запустить бэкенд
 import fs from 'fs'
 import path from 'path'
 

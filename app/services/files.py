@@ -7,10 +7,10 @@ from typing import List
 from app.services.ml import AnalysisError, analyze_text
 
 SUPPORTED = (".csv", ".xlsx", ".txt", ".docx")
-HEADER_WORDS = {"text", "texts", "текст", "тексты"}  # шапку таблицы пропускаем
+HEADER_WORDS = {"text", "texts", "текст", "тексты"}
 
 
-def _decode(data: bytes) -> str:  # бывает и cp1251
+def _decode(data: bytes) -> str:
     for encoding in ("utf-8-sig", "cp1251"):
         try:
             return data.decode(encoding)
@@ -32,7 +32,7 @@ def extract_texts(file_name: str, data: bytes) -> List[str]:
     try:
         if ext == ".csv":
             rows = csv.reader(io.StringIO(_decode(data)))
-            texts = _drop_header([row[0] for row in rows if row])  # первая колонка
+            texts = _drop_header([row[0] for row in rows if row])
         elif ext == ".xlsx":
             from openpyxl import load_workbook
             sheet = load_workbook(io.BytesIO(data), read_only=True).active
@@ -61,7 +61,7 @@ def _summary(rows: List[dict], types: List[str]) -> List[dict]:
             counter = Counter((e["word"], e["entity"]) for r in per_text for e in r["entities"])
             item["top_entities"] = [{"word": w, "entity": t, "count": c} for (w, t), c in counter.most_common(10)]
         else:
-            counter = Counter(r["scores"][0]["label"] for r in per_text)  # топ метка
+            counter = Counter(r["scores"][0]["label"] for r in per_text)
             item["labels"] = [{"label": l, "count": c, "share": round(c / len(per_text), 4)} for l, c in counter.most_common()]
         summary.append(item)
     return summary
@@ -101,4 +101,4 @@ def rows_to_csv(result: dict, types: List[str]) -> bytes:
             else:
                 cells.append(r["scores"][0]["label"])
         writer.writerow(cells)
-    return out.getvalue().encode("utf-8-sig")  # bom для excel
+    return out.getvalue().encode("utf-8-sig")

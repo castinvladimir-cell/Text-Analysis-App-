@@ -1,6 +1,6 @@
 from app.schemas.analysis_type import AnalysisType, AnalysisTypeInfo
 
-ANALYSIS_TYPES = [  # тексты и примеры из макета
+ANALYSIS_TYPES = [
     AnalysisTypeInfo(
         id=AnalysisType.SENTIMENT,
         title="Тональность",

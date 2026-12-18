@@ -18,10 +18,10 @@ class Job:
         self.types = types
         self.status = "running"
         self.rows: List[dict] = []
-        self.times: List[float] = []  # сколько секунд ушло на каждый текст
+        self.times: List[float] = []
         self.error = None
         self.result = None
-        self._go = threading.Event()  # снят = пауза
+        self._go = threading.Event()
         self._go.set()
         self._cancel = False
         jobs[self.id] = self
@@ -30,7 +30,7 @@ class Job:
     def _run(self):
         try:
             for i, text in enumerate(self.texts, start=1):
-                self._go.wait()  # стоим, пока пауза
+                self._go.wait()
                 if self._cancel:
                     self.status = "cancelled"
                     return
@@ -49,7 +49,7 @@ class Job:
 
     def pause(self):
         if self.status == "running":
-            self._go.clear()  # остановится после текущего текста
+            self._go.clear()
             self.status = "paused"
 
     def resume(self):
@@ -66,7 +66,6 @@ class Job:
     def eta_seconds(self):
         if self.status not in ("running", "paused") or not self.times:
             return None
-        # первый текст долгий из-за загрузки моделей, его не считаем, если есть другие
         sample = self.times[1:] if len(self.times) > 1 else self.times
         left = len(self.texts) - len(self.rows)
         return round(sum(sample) / len(sample) * left)

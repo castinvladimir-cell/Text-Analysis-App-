@@ -33,7 +33,7 @@ def parse_types(raw: List[str]) -> List[str]:
 @router.post(
     "/analyze/text",
     response_model=TextAnalysisResponse,
-    response_model_exclude_none=True,  # убирает null
+    response_model_exclude_none=True,
     summary="Анализ текста",
     description="Принимает текст, язык и типы анализа. Длинный текст режется на блоки, результаты сводятся в один.",
 )
@@ -59,10 +59,10 @@ async def analyze_file_endpoint(
     types: List[str] = Form(..., description="Выбранные типы анализа: sentiment, ner, emotion"),
     output: str = Query("json", pattern="^(json|csv)$", description="json или csv"),
 ):
-    type_list = parse_types(types)  # swagger шлет через запятую
+    type_list = parse_types(types)
     data = await file.read()
     try:
-        result = await run_in_threadpool(analyze_file, file.filename or "file", data, language.value, type_list)  # чтобы не вешать сервер
+        result = await run_in_threadpool(analyze_file, file.filename or "file", data, language.value, type_list)
     except AnalysisError as e:
         raise HTTPException(status_code=e.status_code, detail=e.message)
     if output == "csv":

@@ -12,7 +12,6 @@ function colorFor(type: string, label: string, index: number) {
   return PALETTE[index % PALETTE.length]
 }
 
-// круговая диаграмма через conic-gradient, без библиотек
 function Donut({ parts }: { parts: { label: string; share: number; color: string }[] }) {
   const stops = parts.map((p, i) => {
     const start = parts.slice(0, i).reduce((sum, x) => sum + x.share, 0) * 100

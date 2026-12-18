@@ -67,15 +67,10 @@ export interface JobStatus {
   result?: FileResponse
 }
 
-// detail у FastAPI бывает строкой или списком
 export async function apiError(response: Response): Promise<string> {
-  try {
-    const body = await response.json()
-    if (typeof body.detail === 'string') return body.detail
-    if (Array.isArray(body.detail)) return body.detail.map((d: { msg: string }) => d.msg).join('; ')
-  } catch {
-    // не json
-  }
+  const body = await response.json().catch(() => null)
+  if (typeof body?.detail === 'string') return body.detail
+  if (Array.isArray(body?.detail)) return body.detail.map((d: { msg: string }) => d.msg).join('; ')
   return `Ошибка сервера (${response.status})`
 }
 
@@ -98,7 +93,6 @@ export const LABEL_NAMES: Record<string, string> = {
   no_emotion: 'Без эмоций',
 }
 
-// у разных моделей метки пишутся по-разному, Positive и positive
 export function labelName(label: string, type: string) {
   const key = label.toLowerCase()
   if (type === 'emotion' && key === 'neutral') return 'Нейтрально'
@@ -112,7 +106,6 @@ export const ENTITY_NAMES: Record<string, string> = {
   MISC: 'Другое',
 }
 
-// один анализ в истории слева
 export interface Analysis {
   id: number
   title: string

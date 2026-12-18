@@ -22,7 +22,7 @@ function App() {
   const [error, setError] = useState('')
   const [starting, setStarting] = useState(false)
   const [history, setHistory] = useState<Analysis[]>([])
-  const [openedId, setOpenedId] = useState<number | null>(null) // null значит экран выбора
+  const [openedId, setOpenedId] = useState<number | null>(null)
   const nextId = useRef(1)
 
   const opened = history.find((item) => item.id === openedId)
@@ -30,20 +30,15 @@ function App() {
   const finished = history.filter((item) => item.status !== 'running')
   const canRun = types.length > 0 && (mode === 'text' || (file !== null && isSupportedFile(file)))
 
-  // модуль анализа стартует не сразу, ждём пока ответит
   useEffect(() => {
     let stopped = false
     async function load() {
       for (let attempt = 1; !stopped; attempt++) {
-        try {
-          const response = await fetch(`${API}/analysis-types`)
-          if (response.ok) {
-            const body = await response.json()
-            if (!stopped) setTypes(body.items)
-            return
-          }
-        } catch {
-          // ещё не поднялся
+        const response = await fetch(`${API}/analysis-types`).catch(() => null)
+        if (response?.ok) {
+          const body = await response.json()
+          if (!stopped) setTypes(body.items)
+          return
         }
         if (attempt > 90 && !stopped) setBackendSlow(true)
         await sleep(1000)
@@ -88,7 +83,6 @@ function App() {
       return
     }
 
-    // файл сначала отправляем, ошибки формата показываем прямо под ним
     setStarting(true)
     try {
       const form = new FormData()
@@ -123,7 +117,6 @@ function App() {
     }
   }
 
-  // файл обрабатывается в фоне, спрашиваем, как дела, пока не закончит
   async function watchJob(id: number, job: JobStatus) {
     try {
       while (job.status === 'running' || job.status === 'paused') {
@@ -144,12 +137,8 @@ function App() {
 
   async function jobAction(item: Analysis, action: 'pause' | 'resume' | 'cancel') {
     if (!item.job) return
-    try {
-      const response = await fetch(`${API}/jobs/${item.job.id}/${action}`, { method: 'POST' })
-      if (response.ok) update(item.id, { job: await response.json() })
-    } catch {
-      // обновится при следующем опросе
-    }
+    const response = await fetch(`${API}/jobs/${item.job.id}/${action}`, { method: 'POST' }).catch(() => null)
+    if (response?.ok) update(item.id, { job: await response.json() })
   }
 
   function handleNewAnalysis() {

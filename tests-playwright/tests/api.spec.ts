@@ -6,17 +6,17 @@ test.describe.configure({ timeout: 180_000 });
 const LABELS = { // метки, которые могут вернуть модели (требования и models.py)
     sentiment: ['negative', 'neutral', 'positive'],
     emotion_ru: ['no_emotion', 'joy', 'sadness', 'surprise', 'fear', 'anger'],
-    emotion_en: ['anger', 'disgust', 'fear', 'joy', 'neutral', 'sadness', 'surprise'],
+    emotion_multi: ['anger', 'disgust', 'fear', 'joy', 'neutral', 'sadness', 'surprise'],
     ner: ['PER', 'LOC', 'ORG', 'MISC'],
 };
 
 const MODELS = { // какая модель на какой тип и язык, раздел 1 требований
     'sentiment-ru': 'sentiment-rubert-tiny-ru',
-    'sentiment-en': 'sentiment-twitter-roberta-en',
+    'sentiment-multi': 'sentiment-xlmr-multi',
     'emotion-ru': 'emotion-rubert-tiny2-cedr-ru',
-    'emotion-en': 'emotion-distilroberta-en',
+    'emotion-multi': 'emotion-mdeberta-multi',
     'ner-ru': 'ner-wikineural-multi',
-    'ner-en': 'ner-wikineural-multi',
+    'ner-multi': 'ner-wikineural-multi',
 };
 
 const NORMAL = 'Сегодня я не взял с собой зонт перед выходом на улицу, я весь промок. Придя на работу, босс отправил меня домой. Я не получу оплату этого рабочего дня.';
@@ -95,12 +95,12 @@ test('TC - 102 нецензурный текст', async ({ request }) => {
 // Язык
 
 test('TC - 201 английский текст', async ({ request }) => {
-    const response = await analyze(request, 'I forgot my umbrella today and got completely soaked on the way to work.', 'en', ['emotion']);
+    const response = await analyze(request, 'I forgot my umbrella today and got completely soaked on the way to work.', 'multi', ['emotion']);
     await expect(response).toBeOK();
 
     const body = await response.json();
-    expect(body.results[0].model).toBe(MODELS['emotion-en']); // для англ своя модель
-    expect(LABELS.emotion_en).toContain(body.results[0].scores[0].label);
+    expect(body.results[0].model).toBe(MODELS['emotion-multi']);
+    expect(LABELS.emotion_multi).toContain(body.results[0].scores[0].label.toLowerCase());
 });
 
 test('API - неизвестный язык', async ({ request }) => {
@@ -141,9 +141,9 @@ test('API - неизвестный тип анализа', async ({ request }) =
 });
 
 test('TC - 402 все типы на обоих языках', async ({ request }) => {
-    const texts = { ru: NORMAL, en: 'I forgot my umbrella today and got completely soaked.' };
+    const texts = { ru: NORMAL, multi: 'I forgot my umbrella today and got completely soaked.' };
 
-    for (const language of ['ru', 'en'] as const) {
+    for (const language of ['ru', 'multi'] as const) {
         const response = await analyze(request, texts[language], language, ['sentiment', 'emotion', 'ner']);
         await expect(response, language).toBeOK();
 

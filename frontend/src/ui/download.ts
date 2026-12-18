@@ -9,7 +9,7 @@ function quote(value: string) {
 }
 
 function saveCsv(lines: string[], name: string) {
-  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }) // bom, иначе excel ломает кириллицу
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
   link.download = name
@@ -17,7 +17,6 @@ function saveCsv(lines: string[], name: string) {
   URL.revokeObjectURL(link.href)
 }
 
-// по строке на каждый текст файла, в колонках главная метка или сущности
 export function downloadFileResult(data: FileResponse) {
   const types = data.summary.map((s) => s.type)
   const lines = [['Текст', ...types.map((t) => TYPE_TITLES[t] ?? t)].join(',')]

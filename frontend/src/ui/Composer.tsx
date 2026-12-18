@@ -5,9 +5,8 @@ import { FileIcon, InfoIcon, SendIcon, UploadIcon } from './icons'
 export type Mode = 'text' | 'file'
 export type Language = 'ru' | 'multi'
 
-const LONG_TEXT = 10000 // дальше советуем загрузить файлом
+const LONG_TEXT = 10000
 
-// примеры, которые по очереди печатаются в пустом поле
 const EXAMPLES = [
   'После перехода на дистанционное обучение мне стало проще совмещать учёбу с работой, но общаться с одногруппниками стало сложнее.',
   'Анна Петрова обрадовалась, когда узнала, что поступила в МГУ.',
@@ -30,7 +29,7 @@ function useTypingPlaceholder(active: boolean) {
       let delay = erasing ? 15 : 40
       if (!erasing && length === full.length) {
         erasing = true
-        delay = 2000 // даём дочитать
+        delay = 2000
       } else if (erasing && length === 0) {
         erasing = false
         example = (example + 1) % EXAMPLES.length
@@ -109,7 +108,7 @@ export function Composer(props: Props) {
         hidden
         onChange={(e) => {
           const chosen = e.target.files?.[0]
-          e.target.value = '' // чтобы тот же файл можно было выбрать ещё раз
+          e.target.value = ''
           if (chosen) props.onFileChange(chosen)
         }}
       />

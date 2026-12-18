@@ -6,7 +6,6 @@ import path from "path";
 const isDev = process.env.NODE_ENV === "development";
 // Должен совпадать с server.port в vite.config.ts
 const DEV_SERVER_URL = "http://localhost:5123";
-// порт из app/core/config.py
 const HEALTH_URL = "http://127.0.0.1:8000/api/v1/health";
 
 let backend: ChildProcess | null = null;
@@ -24,7 +23,6 @@ function backendDir() {
   return app.isPackaged ? path.join(process.resourcesPath, "backend") : path.resolve(app.getAppPath(), "..");
 }
 
-// в установщике свой python (scripts/prepare-python.mjs), при разработке python из .venv
 function findPython() {
   const candidates: string[] = [];
   if (process.env.TA_PYTHON) candidates.push(process.env.TA_PYTHON);
@@ -32,18 +30,16 @@ function findPython() {
     const bundled = path.join(process.resourcesPath, "python");
     candidates.push(process.platform === "win32" ? path.join(bundled, "python.exe") : path.join(bundled, "bin", "python3"));
   }
-  try {
-    const config = JSON.parse(fs.readFileSync(path.join(app.getAppPath(), "dist-electron", "backend.json"), "utf-8"));
+  const configFile = path.join(app.getAppPath(), "dist-electron", "backend.json");
+  if (fs.existsSync(configFile)) {
+    const config = JSON.parse(fs.readFileSync(configFile, "utf-8"));
     if (config.python) candidates.push(config.python);
-  } catch {
-    // в dev режиме файла нет
   }
   const venv = path.resolve(app.getAppPath(), "..", ".venv");
   candidates.push(process.platform === "win32" ? path.join(venv, "Scripts", "python.exe") : path.join(venv, "bin", "python"));
   return candidates.find((p) => fs.existsSync(p)) ?? "python";
 }
 
-// чужие PYTHONHOME и PYTHONPATH на компьютере пользователя могут сломать встроенный python
 function cleanEnv() {
   const env = { ...process.env };
   delete env.PYTHONHOME;
@@ -51,19 +47,18 @@ function cleanEnv() {
   return env;
 }
 
-// модели скачивает установщик в resources/models (installer.nsh, download_models.py)
 function modelsEnv(): Record<string, string> {
   if (!app.isPackaged) return {};
   const dir = path.join(process.resourcesPath, "models");
   const env: Record<string, string> = { HF_HOME: dir };
   if (fs.existsSync(path.join(dir, "ready"))) {
-    env.HF_HUB_OFFLINE = "1"; // всё скачано, в интернет не ходим
+    env.HF_HUB_OFFLINE = "1";
   }
   return env;
 }
 
 async function startBackend() {
-  if (await backendIsUp()) return; // уже запущен руками
+  if (await backendIsUp()) return;
 
   const dir = backendDir();
   const python = findPython();
@@ -93,7 +88,7 @@ async function startBackend() {
 function stopBackend() {
   if (!backend?.pid) return;
   if (process.platform === "win32") {
-    execFile("taskkill", ["/pid", String(backend.pid), "/T", "/F"]); // /T убивает и дочерние
+    execFile("taskkill", ["/pid", String(backend.pid), "/T", "/F"]);
   } else {
     backend.kill();
   }

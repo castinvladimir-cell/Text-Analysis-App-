@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 ML_DIR = Path(__file__).resolve().parents[2] / "ml"
-sys.path.insert(0, str(ML_DIR))  # иначе не импортится
+sys.path.insert(0, str(ML_DIR))
 
 from model_runner import MAX_LENGTH, MODELS, NLPPrototype, load_tokenizer  # noqa: E402
 
@@ -17,13 +17,13 @@ MODEL_FOR = {
     ("ner", "ru"): "ner-wikineural-multi",
     ("ner", "multi"): "ner-wikineural-multi",
 }
-RUNNER_LANGUAGE = {"ru": "ru", "multi": "en"}  # у Никиты только ru/en, мульти-модели принимают оба
+RUNNER_LANGUAGE = {"ru": "ru", "multi": "en"}
 
-CHUNK_TOKENS = MAX_LENGTH - 2  # -2 на служебные токены
-OVERLAP_TOKENS = CHUNK_TOKENS // 4  # перекрытие 1/4
+CHUNK_TOKENS = MAX_LENGTH - 2
+OVERLAP_TOKENS = CHUNK_TOKENS // 4
 
-runner = NLPPrototype()  # модели грузятся при первом запросе
-model_lock = threading.Lock()  # файл в фоне и текст не должны лезть в модель одновременно
+runner = NLPPrototype()
+model_lock = threading.Lock()
 
 
 class AnalysisError(Exception):
@@ -73,11 +73,10 @@ def average_scores(per_chunk: List[Tuple[list, int]]) -> List[dict]:
     return sorted(averaged, key=lambda item: item["score"], reverse=True)
 
 
-ENTITY_TYPES = {"PER", "ORG", "LOC"}  # люди, организации и места, как обещано в карточке; MISC у модели почти всегда мусор
+ENTITY_TYPES = {"PER", "ORG", "LOC"}
 
 
 def is_whole_word(text: str, start: int, end: int) -> bool:
-    # модель иногда размечает кусок слова: «обус» из «автобус»
     before = text[start - 1] if start > 0 else " "
     after = text[end] if end < len(text) else " "
     return end - start > 1 and not before.isalnum() and not after.isalnum()
@@ -91,7 +90,6 @@ def merge_entities(per_chunk: List[Tuple[list, int]], text: str) -> List[dict]:
             if ent["entity"] in ENTITY_TYPES and is_whole_word(text, start, end):
                 found.append({**ent, "start": start, "end": end, "word": text[start:end]})
 
-    # на перекрытии блоков одно название приходит дважды, иногда обрезанным, оставляем самое длинное
     found.sort(key=lambda ent: (ent["start"], ent["start"] - ent["end"]))
     merged: List[dict] = []
     for ent in found:

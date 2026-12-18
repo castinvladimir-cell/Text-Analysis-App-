@@ -1,4 +1,3 @@
-// иконки из макета, нарисованы вручную, чтобы не тянуть библиотеку
 
 type Props = { size?: number }
 
@@ -19,7 +18,6 @@ export function SparkIcon(props: Props) {
   )
 }
 
-// кнопка запуска: большая звезда снизу слева и маленькая сверху справа
 export function SendIcon(props: Props) {
   return (
     <Svg size={22} {...props}>
@@ -120,7 +118,6 @@ export function TagIcon(props: Props) {
   )
 }
 
-// смайлик для тональности: улыбка, ровный рот или грусть
 export function Face({ mood, size = 18 }: Props & { mood: 'positive' | 'neutral' | 'negative' }) {
   const mouth = {
     positive: 'M8.5 13.5q3.5 3 7 0',
