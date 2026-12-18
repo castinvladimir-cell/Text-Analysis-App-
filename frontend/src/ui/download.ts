@@ -1,4 +1,8 @@
-import type { FileResponse, TextResponse } from './api'
+import { ENTITY_NAMES, TYPE_TITLES, labelName, type FileResponse, type TextResponse } from './api'
+
+function entityName(entity: string) {
+  return ENTITY_NAMES[entity] ?? entity
+}
 
 function quote(value: string) {
   return `"${value.replace(/"/g, '""')}"`
@@ -16,13 +20,13 @@ function saveCsv(lines: string[], name: string) {
 // по строке на каждый текст файла, в колонках главная метка или сущности
 export function downloadFileResult(data: FileResponse) {
   const types = data.summary.map((s) => s.type)
-  const lines = [['text', ...types].join(',')]
+  const lines = [['Текст', ...types.map((t) => TYPE_TITLES[t] ?? t)].join(',')]
   for (const row of data.rows) {
     const cells = [quote(row.text)]
     for (const type of types) {
       const r = row.results.find((x) => x.type === type)
-      if (r?.entities) cells.push(quote(r.entities.map((e) => `${e.word} (${e.entity})`).join('; ')))
-      else cells.push(r?.scores?.[0]?.label ?? '')
+      if (r?.entities) cells.push(quote(r.entities.map((e) => `${e.word} (${entityName(e.entity)})`).join('; ')))
+      else cells.push(r?.scores?.[0] ? labelName(r.scores[0].label, type) : '')
     }
     lines.push(cells.join(','))
   }
@@ -30,10 +34,11 @@ export function downloadFileResult(data: FileResponse) {
 }
 
 export function downloadTextResult(data: TextResponse) {
-  const lines = ['type,label,value']
+  const lines = ['Тип анализа,Метка,Значение']
   for (const r of data.results) {
-    for (const s of r.scores ?? []) lines.push(`${r.type},${s.label},${s.score}`)
-    for (const e of r.entities ?? []) lines.push(`${r.type},${e.entity},${quote(e.word)}`)
+    const title = TYPE_TITLES[r.type] ?? r.type
+    for (const s of r.scores ?? []) lines.push(`${title},${labelName(s.label, r.type)},${Math.round(s.score * 100)}%`)
+    for (const e of r.entities ?? []) lines.push(`${title},${entityName(e.entity)},${quote(e.word)}`)
   }
   saveCsv(lines, 'text_result.csv')
 }

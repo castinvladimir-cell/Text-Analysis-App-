@@ -29,10 +29,10 @@ export function SendIcon(props: Props) {
   )
 }
 
-export function Spinner(props: Props) {
+export function Spinner({ paused, ...props }: Props & { paused?: boolean }) {
   return (
     <Svg {...props}>
-      <circle className="spinner" cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeDasharray="36 60" />
+      <circle className={paused ? 'spinner paused' : 'spinner'} cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeDasharray="36 60" />
     </Svg>
   )
 }

@@ -73,16 +73,32 @@ def average_scores(per_chunk: List[Tuple[list, int]]) -> List[dict]:
     return sorted(averaged, key=lambda item: item["score"], reverse=True)
 
 
+ENTITY_TYPES = {"PER", "ORG", "LOC"}  # люди, организации и места, как обещано в карточке; MISC у модели почти всегда мусор
+
+
+def is_whole_word(text: str, start: int, end: int) -> bool:
+    # модель иногда размечает кусок слова: «обус» из «автобус»
+    before = text[start - 1] if start > 0 else " "
+    after = text[end] if end < len(text) else " "
+    return end - start > 1 and not before.isalnum() and not after.isalnum()
+
+
 def merge_entities(per_chunk: List[Tuple[list, int]], text: str) -> List[dict]:
-    best: Dict[Tuple[int, int], dict] = {}
+    found = []
     for entities, chunk_start in per_chunk:
         for ent in entities:
             start, end = ent["start"] + chunk_start, ent["end"] + chunk_start
-            moved = {**ent, "start": start, "end": end, "word": text[start:end]}
-            key = (start, end)
-            if key not in best or moved["score"] > best[key]["score"]:  # дубль из перекрытия
-                best[key] = moved
-    return sorted(best.values(), key=lambda ent: ent["start"])
+            if ent["entity"] in ENTITY_TYPES and is_whole_word(text, start, end):
+                found.append({**ent, "start": start, "end": end, "word": text[start:end]})
+
+    # на перекрытии блоков одно название приходит дважды, иногда обрезанным, оставляем самое длинное
+    found.sort(key=lambda ent: (ent["start"], ent["start"] - ent["end"]))
+    merged: List[dict] = []
+    for ent in found:
+        if merged and ent["start"] < merged[-1]["end"]:
+            continue
+        merged.append(ent)
+    return merged
 
 
 def analyze_text(text: str, language: str, types: List[str]) -> dict:

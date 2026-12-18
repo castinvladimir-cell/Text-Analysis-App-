@@ -537,6 +537,10 @@ h3 {
   animation: spin 0.9s linear infinite;
 }
 
+.spinner.paused {
+  animation-play-state: paused;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

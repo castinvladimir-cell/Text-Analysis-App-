@@ -52,7 +52,7 @@ export function ResultView({ item, onJobAction }: Props) {
       <header className="result-head">
         <span className="result-icon">{item.mode === 'text' ? <TextIcon /> : <FileIcon />}</span>
         <div className="result-info">
-          <div>{length !== null ? `Длина текста ${symbols(length)}` : 'Файл обрабатывается'}</div>
+          <div>{length !== null ? `Длина текста ${symbols(length)}` : fileStatus(item)}</div>
           {item.mode === 'file' && (
             <div className="result-sub">
               {item.fileName}
@@ -61,9 +61,16 @@ export function ResultView({ item, onJobAction }: Props) {
           )}
           {text && text.chunks > 1 && <div className="result-sub">Текст длинный, он разбит на блоки ({text.chunks})</div>}
         </div>
-        <button className="result-action" disabled={running || item.status !== 'done'} onClick={download} aria-label="Скачать результат">
-          {running ? <Spinner /> : <DownloadIcon />}
-        </button>
+        {running && (
+          <span className="result-action" aria-label="Идёт анализ">
+            <Spinner paused={job?.status === 'paused'} />
+          </span>
+        )}
+        {item.status === 'done' && (
+          <button className="result-action" onClick={download} aria-label="Скачать результат">
+            <DownloadIcon />
+          </button>
+        )}
       </header>
 
       {item.status === 'error' && <div className="result-error">{item.error}</div>}
@@ -128,6 +135,13 @@ export function ResultView({ item, onJobAction }: Props) {
       )}
     </section>
   )
+}
+
+// у файла длина известна только после обработки
+function fileStatus(item: Analysis) {
+  if (item.status === 'cancelled') return 'Обработка отменена'
+  if (item.status === 'error') return 'Файл не обработан'
+  return 'Файл обрабатывается'
 }
 
 function statusText(item: Analysis) {
