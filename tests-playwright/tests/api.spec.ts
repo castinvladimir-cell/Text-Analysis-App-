@@ -95,12 +95,15 @@ test('TC - 102 нецензурный текст', async ({ request }) => {
 // Язык
 
 test('TC - 201 английский текст', async ({ request }) => {
-    const response = await analyze(request, 'I forgot my umbrella today and got completely soaked on the way to work.', 'multi', ['emotion']);
+    const response = await analyze(request, 'I am so happy today, this is the best day of my life!', 'multi', ['emotion']);
     await expect(response).toBeOK();
 
     const body = await response.json();
+    const scores = body.results[0].scores;
     expect(body.results[0].model).toBe(MODELS['emotion-multi']);
-    expect(LABELS.emotion_multi).toContain(body.results[0].scores[0].label.toLowerCase());
+    expect(LABELS.emotion_multi).toContain(scores[0].label.toLowerCase());
+    expect(scores[0].label.toLowerCase()).toBe('joy'); // на явно радостном тексте первой должна быть радость
+    expect(scores[0].score).toBeGreaterThan(scores[scores.length - 1].score); // оценки не все одинаковые
 });
 
 test('API - неизвестный язык', async ({ request }) => {
